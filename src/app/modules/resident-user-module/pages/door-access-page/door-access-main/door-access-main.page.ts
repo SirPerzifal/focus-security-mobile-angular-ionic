@@ -114,11 +114,18 @@ export class DoorAccessMainPage implements OnInit {
             const matchesPrefix = devName.startsWith('ifs') || devName.includes('intercom');
 
             for (const d of this.intercomDoorAccessList) {
+              if (d.door_access_mode !== 'bluetooth') continue;
+
               const serial = (d.serial_number || '').trim().toLowerCase();
+              const loginCode = (d.login_code || '').trim().toLowerCase();
+              const name = (d.name || '').trim().toLowerCase();
+
               const matchesSerial = serial ? (devName.includes(serial) || (serial.length > 8 && devName.includes(serial.slice(-8)))) : false;
+              const matchesLogin = loginCode ? devName.includes(loginCode) : false;
+              const matchesName = name ? devName.includes(name) : false;
               const singleDoorMatch = this.intercomDoorAccessList.length === 1 && (matchesUuid || matchesPrefix);
 
-              if (matchesSerial || singleDoorMatch) {
+              if (matchesSerial || matchesLogin || matchesName || singleDoorMatch) {
                 d.isInRange = true;
                 d.rssi = rssi;
                 d.bleDeviceId = devId;
