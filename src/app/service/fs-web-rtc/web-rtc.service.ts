@@ -14,7 +14,7 @@ import { ApiService } from '../api.service';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../resident/authenticate/authenticate.service';
 import { StorageService } from '../storage/storage.service';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { registerPlugin } from '@capacitor/core';
 import { ClientMainService } from '../client-app/client-main.service';
 import { MainVmsService } from '../vms/main_vms/main-vms.service';
@@ -559,6 +559,7 @@ export class WebRtcService extends ApiService {
       // this.socket.on('kick-user-expiry', (data: any) => this.handleKickUserExpiry(data));
       this.socket.on('intercom-open-gate', (data: any) => this.handleOpenGate(data));
       this.socket.on('intercom-close-gate', (data: any) => this.handleCloseGate(data));
+      this.socket.on('intercom-gate-result', (data: any) => this.intercomGateResult$.next(data));
       this.socket.on('handle-vms-sync-state', (data: any) => this.handleChangeStateVMS(data));
       this.socket.on('disconnect', (reason: string) => {
         console.warn('WebRtcService socket disconnected:', reason);
@@ -580,6 +581,8 @@ export class WebRtcService extends ApiService {
       console.error('Error during socket initialization:', error);
     }
   }
+  intercomGateResult$ = new Subject<any>();
+
   async handleOpenGate(data: any) {
 
   }
@@ -589,20 +592,15 @@ export class WebRtcService extends ApiService {
   }
 
   async openGate(intercom_id: any, is_from_call: any = false) {
-    console.log(this.receiverId, this.callerId)
-    console.log(this.isReceiver ? this.callerId : this.receiverId)
-    console.log('receiver:', this.receiverSocketId, 'caller', this.callerSocketId)
-    if (is_from_call) {
-      console.log(this.callerId)
-      this.socket.emit('intercom-open-gate', { intercom_id: this.isReceiver ? this.callerId : this.receiverId });
-      // this.socket.emit('end-call', {
-      //   receiverSocketId: this.receiverSocketId,
-      //   callerSocketId: this.callerSocketId
-      // });
-    } else {
-      console.log("EMITTED")
-      this.socket.emit('intercom-open-gate', { intercom_id: intercom_id });
+    if (!this.socket || !this.socket.connected) {
+      await this.ensureSocket();
     }
+    const targetId = is_from_call ? (this.isReceiver ? this.callerId : this.receiverId) : intercom_id;
+    if (!this.socket || !this.socket.connected) {
+      this.intercomGateResult$.next({ ok: false, action: 'open', intercom_id: targetId, error: 'Signaling server is not connected' });
+      return;
+    }
+    this.socket.emit('intercom-open-gate', { intercom_id: targetId });
   }
 
   async openGateBT(intercom_id: any) {
@@ -631,7 +629,13 @@ export class WebRtcService extends ApiService {
   }
 
   async closeGate(intercom_id: any) {
-    console.log("EMITTED")
+    if (!this.socket || !this.socket.connected) {
+      await this.ensureSocket();
+    }
+    if (!this.socket || !this.socket.connected) {
+      this.intercomGateResult$.next({ ok: false, action: 'close', intercom_id, error: 'Signaling server is not connected' });
+      return;
+    }
     this.socket.emit('intercom-close-gate', { intercom_id: intercom_id });
   }
 

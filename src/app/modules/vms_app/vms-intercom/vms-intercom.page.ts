@@ -17,8 +17,21 @@ export class VmsIntercomPage implements OnInit {
     private webRtc: WebRtcService,
   ) { }
 
+  private gateResultSub?: Subscription;
+
   ngOnInit() {
     this.loadProjectName().then(() => { })
+    this.webRtc.ensureSocket();
+    this.gateResultSub = this.webRtc.intercomGateResult$.subscribe((res: any) => {
+      if (res?.ok) {
+        this.functionMain.presentToast(
+          res.action === 'close' ? 'Intercom closed successfully' : 'Intercom opened successfully',
+          'success'
+        );
+      } else {
+        this.functionMain.presentToast(res?.error || 'Failed to control intercom', 'danger');
+      }
+    });
   }
 
   private routerSubscription!: Subscription;
@@ -26,6 +39,7 @@ export class VmsIntercomPage implements OnInit {
     if (this.routerSubscription) {
       this.routerSubscription.unsubscribe();
     }
+    this.gateResultSub?.unsubscribe();
   }
 
   onBack() {
