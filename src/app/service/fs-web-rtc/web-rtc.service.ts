@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { io } from 'socket.io-client';
-import { ModalController, Platform, ToastController } from '@ionic/angular';
+import { AlertController, ModalController, Platform, ToastController } from '@ionic/angular';
 import { Router } from '@angular/router'; // Import Router
 import { Capacitor } from '@capacitor/core';
 import { WebView } from '@capacitor/core';
@@ -111,6 +111,7 @@ export class WebRtcService extends ApiService {
   callActionStatus = new BehaviorSubject<string>('');
 
   constructor(http: HttpClient, private storage: StorageService, private toastController: ToastController, private modalController: ModalController,
+    private alertController: AlertController,
     private router: Router,
     private platform: Platform,
     private mainVmsService: MainVmsService,
@@ -1790,17 +1791,49 @@ export class WebRtcService extends ApiService {
     this.maintenanceSocket.emit('check-server-maintenance', {});
   }
 
+  private shownMaintenancePopupKey: string = '';
+
   async handleServerResponse(data: any) {
     let is_maintenance = ((data['is_maintenance'] == 'True') ? this.checkMaintenanceHours(data) : false)
     if (!this.router.url.includes('maintenance-page')) {
       if (is_maintenance) {
         this.router.navigate(['/maintenance-page'], { state: data })
+      } else if (data['is_maintenance'] == 'True' && data['maintenance_start_time'] && data['maintenance_end_time']) {
+        await this.presentUpcomingMaintenancePopup(data);
       }
     } else {
       if (!is_maintenance) {
         this.router.navigate(['/'],)
       }
     }
+  }
+
+  private async presentUpcomingMaintenancePopup(data: any) {
+    const startStr = String(data['maintenance_start_time'] || '').trim();
+    const endStr = String(data['maintenance_end_time'] || '').trim();
+    if (!startStr || !endStr) {
+      return;
+    }
+    const now = new Date();
+    const startHour = new Date(now);
+    const [sh, sm] = startStr.split(':').map((v: string) => parseInt(v, 10) || 0);
+    startHour.setHours(sh, sm, 0, 0);
+    if (now >= startHour) {
+      return;
+    }
+    const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}_${startStr}_${endStr}`;
+    if (this.shownMaintenancePopupKey === todayKey) {
+      return;
+    }
+    this.shownMaintenancePopupKey = todayKey;
+
+    const alert = await this.alertController.create({
+      header: 'Scheduled Maintenance',
+      message: `The iFS360 app will undergo scheduled maintenance today from ${startStr} to ${endStr}. Please plan accordingly.`,
+      buttons: ['OK'],
+      backdropDismiss: true,
+    });
+    await alert.present();
   }
 
   checkMaintenanceHours(data: any) {
